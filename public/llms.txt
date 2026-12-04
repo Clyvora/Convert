@@ -1,23 +1,22 @@
 # mewvi by Clyvora
 
-> Free public-media downloading and private, on-device audio and video conversion. Formerly Clyvora Convert. Currently in beta.
+> mewvi combines downloads from supported public media links with on-device audio and video conversion. Formerly Clyvora Convert, it is in beta; mewvi.xyz is its canonical website.
 
 ## Product
-- [Downloader](https://mewvi.xyz/): Paste a supported public media link; choose Auto, Audio or Video only. No account required. Download availability varies by source, region, rate limits and backend availability.
-- [Local converter](https://mewvi.xyz/local): Convert selected audio/video files in the browser with FFmpeg WebAssembly. Local file contents stay on the device. Device resources and the processing build affect format support.
-- [How it works](https://mewvi.xyz/about): Public-link downloads use Clyvora infrastructure; local conversion runs on the device.
-- [Updates](https://mewvi.xyz/updates): Current beta release notes and limitations.
 
-## Important distinctions
-Spotify track links find matching audio on YouTube; this is not native Spotify audio. Albums, playlists and private Spotify links are not supported by this adapter. Other platforms may support public collection discovery, depending on the extractor. A catalog entry is not a verified guarantee for every link.
+- [Public-link downloader](https://mewvi.xyz/): Paste a supported public link, choose Auto, Audio or Video, and manage results in the download queue. No account is required. Public links use Clyvora infrastructure and provider services; they are not processed entirely on the device.
+- [Local converter](https://mewvi.xyz/local): Open media from this device and convert it in the browser using FFmpeg WebAssembly. File contents stay on the device. Available formats and performance depend on the browser, device resources and processing build.
+- [Tools directory](https://mewvi.xyz/tools): Entry points for supported link workflows. A listed platform does not guarantee every link, account, playlist or public collection will work.
 
-No DRM, paywall or account-access bypass is offered. Use media you own or have permission to download. The service does not guarantee recovery of quality missing from a source, permanent download storage, or uninterrupted availability.
+## Limits
 
-## Trust and support
+Download availability depends on the source, regional availability, rate limits and service health. Spotify track links may find matching audio on YouTube; this is not native Spotify audio or Spotify playback. That adapter does not support Spotify albums, playlists or private links. mewvi does not bypass DRM, paywalls or account access. Use only material you own or have permission to download. Conversion cannot restore missing source quality. Do not rely on permanent download storage.
+
+## Official documentation
+
+- [How mewvi works](https://mewvi.xyz/about): Difference between public downloads and local conversion.
 - [Privacy](https://mewvi.xyz/about/privacy): Local files, remote processing, anonymous sessions and temporary storage.
-- [Usage and limits](https://mewvi.xyz/about/terms)
-- [Community and support](https://mewvi.xyz/about/community)
-- [Source code](https://github.com/Clyvora/Convert)
-- [Clyvora](https://www.clyvora.tech/)
-
-The linked public HTML pages are the authoritative product documentation. This file is a convenience summary, not a guarantee of search-engine or AI inclusion.
+- [Terms and usage limits](https://mewvi.xyz/about/terms): What the service allows and its limits.
+- [Release notes](https://mewvi.xyz/updates): Beta changes and current limitations.
+- [Community and support](https://mewvi.xyz/about/community): Help and feedback.
+- [Source repository](https://github.com/Clyvora/Convert#readme): The GitHub repository retains its former Convert name.
