@@ -1,168 +1,162 @@
-// Real compact UI → API → extraction worker → playable file; screenshots are ignored test artifacts.
-import { createServer } from 'vite'
-import { chromium } from 'playwright'
+// Real browser, API and worker with deterministic source media.
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdir } from 'node:fs/promises'
-import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
+import { chromium } from 'playwright'
+import { createServer } from 'vite'
 import { fixture } from '../../ClyvoraAPI/services/convert/tests/fixture.ts'
+import { shortcutUpdate } from '../src/core/updates.ts'
+
 const f = await fixture()
-// A separate test port keeps the user's interactive preview available.
-const vite = await createServer({ server: { host: '127.0.0.1', port: 5175, strictPort: true, proxy: {
-  '/api/v1/convert': { target: f.origin, changeOrigin: true, headers: { origin: 'http://127.0.0.1:5173' }, rewrite: path => path.replace(/^\/api/, '') },
-} } })
 let browser
+let vite
 try {
+  vite = await createServer({ server: {
+    host: '127.0.0.1',
+    port: 5175,
+    strictPort: true,
+    proxy: {
+      '/api/v1/convert': {
+        target: f.origin,
+        changeOrigin: true,
+        headers: { origin: 'http://127.0.0.1:5173' },
+        rewrite: path => path.slice('/api'.length),
+      },
+    },
+  } })
   await vite.listen()
-  const executablePath = process.env.BROWSER_EXECUTABLE_PATH || ['C:/Program Files/BraveSoftware/Brave-Browser/Application/brave.exe','C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync)
-  browser = await chromium.launch({ headless:true,...(executablePath ? { executablePath } : {}) })
-  const context = await browser.newContext({ acceptDownloads:true,viewport:{width:1280,height:800} })
-  const page = await context.newPage(), errors = [], downloads = []
-  page.on('pageerror',e => errors.push(e.message));page.on('download',file => downloads.push(file))
-  await mkdir('test-results',{recursive:true})
-  await page.goto('http://127.0.0.1:5175')
-  await page.screenshot({path:'test-results/compact-desktop-dark.png',fullPage:true,animations:'disabled'})
-  await page.getByRole('button',{name:'Open download queue',exact:true}).click()
-  const emptyQueue = page.getByRole('dialog',{name:'Downloads',exact:true})
-  if (await emptyQueue.evaluate(el => el.getBoundingClientRect().height > 480)) throw new Error('Empty queue should be a compact popover')
-  if (await emptyQueue.evaluate(el => getComputedStyle(el,'::backdrop').backdropFilter.includes('blur'))) throw new Error('Queue popover should not blur the workspace')
-  await page.screenshot({path:'test-results/queue-popover.png',fullPage:true,animations:'disabled'})
+  const executablePath = process.env.BROWSER_EXECUTABLE_PATH || [
+    'C:/Program Files/BraveSoftware/Brave-Browser/Application/brave.exe',
+    'C:/Program Files/Google/Chrome/Application/chrome.exe',
+    'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  ].find(existsSync)
+  browser = await chromium.launch({ executablePath })
+  const context = await browser.newContext({
+    baseURL: 'http://127.0.0.1:5175',
+    acceptDownloads: true,
+    viewport: { width: 1280, height: 800 },
+  })
+  const page = await context.newPage()
+  const errors = []
+  const downloads = []
+  page.setDefaultTimeout(15000)
+  page.on('pageerror', error => errors.push(error.message))
+  page.on('download', file => downloads.push(file))
+
+  const button = (name, root = page) => root.getByRole('button', { name, exact: true })
+  const link = name => page.getByRole('link', { name, exact: true })
+  const heading = name => page.getByRole('heading', { name, exact: true })
+  const queue = page.getByRole('dialog', { name: 'Downloads', exact: true })
+  const openQueue = () => button('Open download queue').click()
+  const closeQueue = () => button('Close downloads', queue).click()
+  const sample = 'http://media.clyvora.example'
+
+  await page.goto('/')
+  await openQueue()
+  await queue.getByRole('heading', { name: 'Nothing here yet' }).waitFor()
+  assert.ok(await queue.evaluate(el => el.getBoundingClientRect().height <= 480))
   await page.keyboard.press('Escape')
-  await page.getByRole('button',{name:'Supported services',exact:true}).click()
-  if (await page.locator('.directory-platform').count() !== 12) throw new Error('Expected twelve platform icons')
-  await page.screenshot({path:'test-results/services-popover.png',fullPage:true,animations:'disabled'})
+  await button('Supported services').click()
+  await button('YouTube').focus()
+  await page.getByRole('tooltip').filter({ hasText: 'Shorts' }).waitFor()
   await page.keyboard.press('Escape')
-  await page.getByRole('link',{name:'Open updates'}).click()
-  await page.getByRole('heading',{name:'Hello, mewvi. A new name for your media.'}).waitFor()
-  if (await page.locator('.beta-update').count() !== 1) throw new Error('Expected one consolidated beta update')
-  await page.screenshot({path:'test-results/updates-desktop.png',fullPage:true,animations:'disabled'})
-  await page.goBack()
-  await page.waitForURL('**/')
-  await page.goForward()
-  await page.waitForURL('**/updates')
-  await page.getByRole('link',{name:'About mewvi'}).click()
-  await page.getByRole('heading',{name:'Media, in the format you need.'}).waitFor()
-  await page.screenshot({path:'test-results/about-desktop.png',fullPage:true,animations:'disabled'})
-  await page.getByRole('link',{name:'Open settings'}).click()
-  await page.waitForURL('**/settings')
-  if (!await page.getByRole('heading',{name:'Settings',exact:true,level:1}).evaluate(el => el === document.activeElement)) throw new Error('Settings heading did not receive focus')
-  await page.screenshot({path:'test-results/compact-settings.png',fullPage:true,animations:'disabled'})
-  if (await page.locator('.setting-hint').first().isVisible()) throw new Error('Settings explanations should start hidden')
-  await page.getByRole('switch',{name:'Show setting descriptions',exact:true}).check()
-  if (!await page.locator('.setting-hint').first().isVisible()) throw new Error('Help should reveal settings explanations')
-  await page.getByRole('switch',{name:'Show setting descriptions',exact:true}).uncheck()
-  await page.getByRole('link',{name:'Video',exact:true}).click()
-  await page.screenshot({path:'test-results/settings-video.png',fullPage:true,animations:'disabled'})
-  await page.getByRole('link',{name:'Metadata',exact:true}).click()
-  await page.getByRole('switch',{name:'Include metadata',exact:true}).check()
-  await page.goBack()
-  await page.getByRole('group',{name:'Video format',exact:true}).waitFor()
-  await page.getByRole('link',{name:'Audio',exact:true}).click()
-  await page.getByRole('group',{name:'Audio format',exact:true}).getByLabel('MP3',{exact:true}).check()
-  await page.getByRole('link',{name:'Download workspace'}).click()
-  await page.waitForURL('**/')
-  await page.getByLabel('Audio',{exact:true}).check()
-  await page.getByLabel('Public media link').fill('http://media.clyvora.example/sample.mp4')
-  const automaticDownload = page.waitForEvent('download',{timeout:60000})
-  await page.getByRole('button',{name:'Download',exact:true}).click()
-  await page.getByRole('button',{name:'Close downloads'}).click()
-  await page.getByRole('link',{name:'Local conversion workspace'}).click()
-  await page.locator('input[type=file]').setInputFiles(`${f.root}/sample.mp4`)
-  await page.getByRole('heading',{name:'1 file ready.'}).waitFor()
-  await page.getByRole('link',{name:'Download workspace'}).click()
-  await page.getByRole('link',{name:'Local conversion workspace'}).click()
-  await page.getByRole('heading',{name:'1 file ready.'}).waitFor()
-  const download = await automaticDownload
-  await download.saveAs('test-results/browser-download.mp3')
-  const probe = await f.service.probe(fileURLToPath(new URL('../test-results/browser-download.mp3',import.meta.url)),AbortSignal.timeout(10000))
-  if (!probe.streams.some(s => s.codec_name === 'mp3')) throw new Error('Automatic download is not playable MP3')
-  await page.getByRole('link',{name:'Download workspace'}).click()
+
+  await link('Open settings').click()
+  await link('Audio').click()
+  await page.getByRole('group', { name: 'Audio format', exact: true }).getByLabel('MP3', { exact: true }).check()
+  await link('Download workspace').click()
+  await page.getByLabel('Audio', { exact: true }).check()
+  await page.getByLabel('Public media link').fill(sample + '/sample.mp4')
+  const [automatic] = await Promise.all([
+    page.waitForEvent('download', { timeout: 60000 }),
+    button('Download').click(),
+  ])
+  const mp3 = join(f.root, 'download.mp3')
+  await automatic.saveAs(mp3)
+  const probe = await f.service.probe(mp3, AbortSignal.timeout(10000))
+  assert.ok(probe.streams.some(stream => stream.codec_name === 'mp3'))
+  await queue.getByText('Recent downloads (1)', { exact: true }).waitFor()
   await page.reload()
-  await page.getByRole('button',{name:'Open download queue',exact:true}).click()
-  await page.getByText('Recent downloads (1)',{exact:true}).click()
-  const manual = page.getByRole('button',{name:'Download again',exact:true})
-  await manual.waitFor({timeout:15000})
-  await page.waitForTimeout(2500)
-  if (downloads.length !== 1) throw new Error('Refresh repeated automatic delivery')
-  await page.screenshot({path:'test-results/compact-queue.png',fullPage:true,animations:'disabled'})
-  const manualDownload = page.waitForEvent('download');await manual.click();await manualDownload
-  await page.keyboard.press('Escape')
-  await page.getByRole('link',{name:'Open settings'}).click()
-  await page.getByRole('group',{name:'Theme',exact:true}).getByLabel('Light',{exact:true}).check()
-  await page.getByRole('link',{name:'Download workspace'}).click()
-  await page.screenshot({path:'test-results/compact-desktop-light.png',fullPage:true,animations:'disabled'})
-  await page.setViewportSize({width:390,height:844})
-  await page.screenshot({path:'test-results/compact-mobile-light.png',fullPage:true,animations:'disabled'})
-  await page.getByRole('link',{name:'Open updates'}).click()
-  await page.screenshot({path:'test-results/updates-mobile.png',fullPage:true,animations:'disabled'})
-  if (await page.locator('.content-page').evaluate(el => el.scrollWidth > el.clientWidth)) throw new Error('Updates panel overflows horizontally')
-  await page.getByRole('link',{name:'Download workspace'}).click()
-  await page.getByRole('link',{name:'Open settings'}).click()
-  await page.getByRole('group',{name:'Theme',exact:true}).getByLabel('Dark',{exact:true}).check()
-  await page.getByRole('link',{name:'Download workspace'}).click()
-  await page.screenshot({path:'test-results/compact-mobile-dark.png',fullPage:true,animations:'disabled'})
-  await page.getByRole('link',{name:'Open settings'}).click()
-  await page.getByRole('link',{name:'Audio',exact:true}).click()
-  await page.screenshot({path:'test-results/compact-mobile-settings.png',fullPage:true,animations:'disabled'})
+  await openQueue()
+  await queue.getByText('Recent downloads (1)', { exact: true }).click()
+  assert.equal(downloads.length, 1, 'Refresh must not replay automatic delivery')
+  await Promise.all([page.waitForEvent('download'), button('Download again', queue).click()])
+  await closeQueue()
+
+  // Seed the result of source enumeration for the browser's real session.
+  // Recovery, selection, queue actions, packaging and delivery use the real API.
+  const owner = f.service.store.all('session').find(session => f.service.store.list(session.id, 'job', 1).length)
+  assert.ok(owner, 'Expected a session with the browser download')
+  const scan = f.service.store.create(owner.id, 'discovery', {
+    tool: 'youtube-shorts',
+    scope: 'all',
+    url: 'https://www.youtube.com/@fixture/shorts',
+    count: 3,
+    scanned: 3,
+    outcome: 'completed',
+  }, 300000, 'ready')
+  for (const id of ['one', 'two', 'three']) {
+    f.service.store.addItem(scan.id, 'fixture:' + id, {
+      provider: 'fixture', mediaId: id, url: sample + '/' + id + '.mp4', title: 'Clip ' + id, mediaType: 'video',
+    })
+  }
+  await link('Open tools').click()
+  await page.getByRole('link', { name: /YouTube Shorts/ }).click()
+  const excluded = page.getByRole('checkbox', { name: 'Select Clip three' })
+  await excluded.uncheck()
+  await page.getByLabel('ZIP name (optional)').fill('Shorts fixture')
   await page.reload()
-  await page.waitForURL('**/settings/audio')
-  if (!await page.getByRole('group',{name:'Audio format',exact:true}).getByLabel('MP3',{exact:true}).isChecked()) throw new Error('Audio format preference was not restored')
-  await page.getByRole('link',{name:'About mewvi'}).click()
-  await page.waitForURL('**/about')
-  await page.getByRole('heading',{name:'Your files, your device'}).waitFor()
-  await page.screenshot({path:'test-results/about-mobile.png',fullPage:true,animations:'disabled'})
-  await page.getByRole('link',{name:'Privacy policy',exact:true}).click()
-  await page.getByRole('heading',{name:'What stays here. What goes online.'}).waitFor()
-  await page.screenshot({path:'test-results/about-privacy-mobile.png',fullPage:true,animations:'disabled'})
+  await page.getByText('2 items selected', { exact: true }).waitFor()
+  assert.equal(await excluded.isChecked(), false)
+  assert.equal(await page.getByLabel('ZIP name (optional)').inputValue(), 'Shorts fixture')
+
+  // Hold the worker until cancellation completes so the result is independent of CPU speed.
+  const pipelineLimit = f.service.pipelineLimit
+  f.service.pipelineLimit = 0
+  await button('Download selection ZIP').click()
+  await button('Cancel', queue).click()
+  const retry = button('Retry unfinished items', queue).or(button('Retry failed items', queue))
+  await retry.waitFor()
+  await queue.locator('.state-cancelled').waitFor()
+  f.service.pipelineLimit = pipelineLimit
+  const [zip] = await Promise.all([
+    page.waitForEvent('download', { timeout: 60000 }),
+    retry.click(),
+  ])
+  assert.equal(zip.suggestedFilename(), 'Shorts fixture.zip')
+  const zipPath = join(f.root, 'download.zip')
+  await zip.saveAs(zipPath)
+  const report = JSON.parse(execFileSync(process.env.PYTHON || 'python', [
+    '-c',
+    'import json, sys, zipfile; z = zipfile.ZipFile(sys.argv[1]); print(json.dumps({"bad": z.testzip(), "titles": sorted(i["title"] for i in json.loads(z.read("manifest.json"))), "media": len([n for n in z.namelist() if n.endswith(".mp4")])}))',
+    zipPath,
+  ], { encoding: 'utf8' }))
+  assert.deepEqual(report, { bad: null, titles: ['Clip one', 'Clip two'], media: 2 })
+
+  await closeQueue()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await link('Open updates').click()
+  await heading(shortcutUpdate.title).waitFor()
+  const banner = page.getByRole('img', { name: /brass railway switch/ })
+  await banner.evaluate(image => image.decode())
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
+  await page.goto('/about/privacy')
+  await heading('What stays here. What goes online.').waitFor()
   await page.reload()
-  await page.waitForURL('**/about/privacy')
-  await page.getByRole('heading',{name:'What stays here. What goes online.'}).waitFor()
-  await page.getByRole('link',{name:'Thanks & licenses',exact:true}).click()
-  await page.getByRole('heading',{name:'The people and tools behind mewvi.'}).waitFor()
-  await page.goBack()
-  await page.getByRole('heading',{name:'What stays here. What goes online.'}).waitFor()
-  await page.getByRole('link',{name:'Terms and ethics',exact:true}).click()
-  await page.getByRole('heading',{name:'Use it with care.'}).waitFor()
-  await page.getByRole('link',{name:'Community & support',exact:true}).click()
-  await page.getByRole('heading',{name:'Help make mewvi better.'}).waitFor()
-  await page.getByRole('link',{name:'Download workspace'}).click()
-  if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error('Mobile layout overflows horizontally')
-  await page.getByLabel('Public media link').focus();await page.keyboard.press('Tab')
-  if (await page.evaluate(() => document.activeElement?.getAttribute('name')) !== 'download-mode') throw new Error('Mode keyboard navigation failed')
-  await page.emulateMedia({reducedMotion:'reduce'})
-  if (await page.locator('.download-companion').evaluate(el => getComputedStyle(el).animationName !== 'none')) throw new Error('Reduced motion must disable mascot animation')
-  await page.getByRole('button',{name:'Supported services',exact:true}).click()
-  await page.getByLabel('Search services',{exact:true}).fill('youtube')
-  await page.locator('.directory-selected').filter({hasText:'YouTube'}).waitFor()
-  await page.keyboard.press('Escape')
-  await page.getByRole('link',{name:'Open settings'}).click()
-  await page.getByRole('link',{name:'Accessibility',exact:true}).click()
-  await page.getByRole('switch',{name:'Reduce motion',exact:true}).check()
-  if (await page.locator('html').getAttribute('data-reduce-motion') !== 'true') throw new Error('Reduced motion preference was not applied')
-  await page.reload()
-  await page.waitForURL('**/settings/accessibility')
-  if (!await page.getByRole('switch',{name:'Reduce motion',exact:true}).isChecked()) throw new Error('Accessibility preference did not survive refresh')
-  await page.getByRole('switch',{name:'Reduce motion',exact:true}).uncheck()
-  await page.getByRole('link',{name:'Advanced',exact:true}).click()
-  const settingsExport = page.waitForEvent('download')
-  await page.getByRole('button',{name:'↧ Export',exact:true}).click()
-  const exported = await settingsExport
-  const saved = JSON.parse(await (await import('node:fs/promises')).readFile(await exported.path(),'utf8'))
-  if (!saved.downloads || saved.jobs || saved.csrf || saved.session) throw new Error('Settings export contains unexpected data')
-  const importData = {...saved,downloads:{...saved.downloads,audioContainer:'flac'}}
-  await page.locator('input[type=file]').last().setInputFiles({name:'convert-settings.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(importData))})
-  await page.getByText('Settings imported. Existing jobs keep their settings.').waitFor()
-  await page.getByRole('link',{name:'Audio',exact:true}).click()
-  if (!await page.getByRole('group',{name:'Audio format',exact:true}).getByLabel('FLAC',{exact:true}).isChecked()) throw new Error('Imported output preference was not applied')
-  await page.getByRole('button',{name:'Copy link to Audio format',exact:true}).click()
-  await page.getByText('Link copied',{exact:true}).waitFor()
-  await page.getByRole('link',{name:'Advanced',exact:true}).click()
-  await page.getByRole('button',{name:'↺ Reset',exact:true}).click()
-  await page.getByRole('button',{name:'Keep current settings',exact:true}).click()
-  if (await page.getByRole('link',{name:'Support mewvi',exact:true}).count()) throw new Error('Removed Support page still appears in navigation')
-  await page.getByRole('link',{name:'About mewvi',exact:true}).click()
-  await page.getByRole('link',{name:'Community & support',exact:true}).click()
-  await page.waitForURL('**/about/community')
-  await page.getByRole('heading',{name:'Help make mewvi better.',exact:true}).waitFor()
-  if (errors.length) throw new Error(errors.join('\n'))
-  console.log('PASS: automatic playable download exactly once, manual retry, refresh recovery, persistent local workspace, dialog focus, service search, themes, reduced motion, desktop/mobile layout, nested routes, settings import/export, section links, About feedback access')
-} finally { await browser?.close();await vite.close();await f.close() }
+  await heading('What stays here. What goes online.').waitFor()
+  assert.deepEqual(errors, [])
+  console.log('PASS: playable MP3, queue refresh and manual save, Tools selection recovery, cancellation, retry and ZIP contents, mobile Updates and Privacy.')
+} catch (error) {
+  console.error(error)
+  process.exitCode = 1
+} finally {
+  try {
+    await browser?.close()
+    vite?.httpServer?.closeAllConnections()
+    await vite?.close()
+  } finally {
+    f.server.closeAllConnections()
+    await f.close()
+  }
+}

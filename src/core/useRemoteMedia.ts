@@ -134,7 +134,8 @@ export function useRemoteMedia() {
         refreshing = false
         const awaitingDelivery = currentJobs.current.some(job => job.artifactId && !job.deliveredAt && Date.now() - (deliveryClickedAt.current.get(`${job.id}:${job.artifactId}`) ?? -Infinity) < 10000)
         const active = awaitingDelivery || currentJobs.current.some(job => !terminal.has(job.state)) || currentDiscovery.current?.state === 'discovering'
-        const delay = refreshAgain ? 0 : document.hidden ? 30000 : active ? 2000 : 30000
+        const waitingForSave = pendingDownloads.current.size > 0 && currentJobs.current.some(job => pendingDownloads.current.has(job.id) && !terminal.has(job.state))
+        const delay = refreshAgain ? 0 : document.hidden ? waitingForSave ? 2000 : 30000 : active ? 1000 : 30000
         refreshAgain = false
         if (!stopped) timer = setTimeout(() => void refresh(), delay)
       }
@@ -216,6 +217,8 @@ export function useRemoteMedia() {
     if (!mounted.current) return
     if (readInterfacePreferences().autoDownload) pendingDownloads.current.add(job.id)
     setJobs(current => [job, ...current.filter(j => j.id !== job.id)])
+    currentJobs.current = [job, ...currentJobs.current.filter(current => current.id !== job.id)]
+    refreshQueue.current()
     setStatus(readInterfacePreferences().autoDownload ? 'Added to your queue. Your download will start when ready.' : 'Added to your queue. Open it to download when ready.'); if (openQueue && readInterfacePreferences().autoOpenQueue) setPanel('queue'); setNeedsChoice(false); submissions.current.delete(body)
   }
   const submit = (sourceURL = url) => action(async () => {

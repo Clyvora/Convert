@@ -1,3 +1,10 @@
+export const shortcutUpdate = {
+  id: 'the-shortcut-2026-12-06',
+  version: '0.5.0-beta.3',
+  date: '2026-12-06',
+  title: 'The shortcut.',
+}
+
 export const recoveryUpdate = {
   id: 'pick-up-where-you-left-off-2026-11-16',
   version: '0.5.0-beta.2',

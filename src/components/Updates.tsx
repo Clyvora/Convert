@@ -14,7 +14,9 @@ import batchBanner from '../assets/updates-batch-2026-11-1280.webp'
 import batchBannerSmall from '../assets/updates-batch-2026-11-640.webp'
 import recoveryBanner from '../assets/updates-recovery-2026-11-1280.webp'
 import recoveryBannerSmall from '../assets/updates-recovery-2026-11-640.webp'
-import { recoveryUpdate, batchUpdate, servicesUpdate, polishUpdate, browserUpdate, bugFixUpdate, betaUpdate as update, convertArchive, type ConvertArchiveEntry } from '../core/updates'
+import shortcutBanner from '../assets/updates-shortcut-2026-12-1280.webp'
+import shortcutBannerSmall from '../assets/updates-shortcut-2026-12-640.webp'
+import { shortcutUpdate, recoveryUpdate, batchUpdate, servicesUpdate, polishUpdate, browserUpdate, bugFixUpdate, betaUpdate as update, convertArchive, type ConvertArchiveEntry } from '../core/updates'
 import Mascot from './Mascot'
 import './Updates.css'
 
@@ -26,13 +28,14 @@ const cast = [
   { pose: 'confused', label: 'A little help?', detail: 'Something needs your attention.' },
 ] as const
 
-const mewviReleases = [recoveryUpdate, batchUpdate, servicesUpdate, polishUpdate, browserUpdate, bugFixUpdate, update]
+const mewviReleases = [shortcutUpdate, recoveryUpdate, batchUpdate, servicesUpdate, polishUpdate, browserUpdate, bugFixUpdate, update]
 const releases = [...mewviReleases, ...convertArchive]
 const latestUpdate = releases[0]
 const updateIds = releases.map(release => release.id)
 const releaseDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
 const bannerSizes = '(max-width: 600px) calc(100vw - 24px), (max-width: 1002px) calc(100vw - 152px), 850px'
 const releaseIntroductions: Record<string, string> = {
+  [shortcutUpdate.id]: 'Less waiting between checking a link and saving your file.',
   [recoveryUpdate.id]: 'Tools that remember your place, five more services and a faster local converter.',
   [batchUpdate.id]: 'Batch controls for downloads, shared conversion settings and previews for your finished files.',
   [servicesUpdate.id]: 'Eight new services, a more reliable download queue and a smoother local converter.',
@@ -93,7 +96,7 @@ export default function Updates() {
     {shareState === 'failed' && <div className="update-share-fallback"><p role="alert">Copy the update link below.</p><input aria-label="Update link" readOnly value={updateLink()} onFocus={event => event.currentTarget.select()}/></div>}
   </header>
   return <div className="updates-reader" ref={container} onClick={switchUpdate}>
-    {archiveEntry ? <ConvertArchiveUpdate release={archiveEntry} header={header} headingId={headingId}/> : selected === recoveryUpdate.id ? <RecoveryUpdate header={header} headingId={headingId}/> : selected === batchUpdate.id ? <BatchUpdate header={header} headingId={headingId}/> : selected === servicesUpdate.id ? <ServicesUpdate header={header} headingId={headingId}/> : selected === polishUpdate.id ? <PolishUpdate header={header} headingId={headingId}/> : selected === browserUpdate.id ? <BrowserUpdate header={header} headingId={headingId}/> : selected === bugFixUpdate.id ? <BugFixUpdate header={header} headingId={headingId}/> : <BetaUpdate header={header} headingId={headingId}/>}
+    {archiveEntry ? <ConvertArchiveUpdate release={archiveEntry} header={header} headingId={headingId}/> : selected === shortcutUpdate.id ? <ShortcutUpdate header={header} headingId={headingId}/> : selected === recoveryUpdate.id ? <RecoveryUpdate header={header} headingId={headingId}/> : selected === batchUpdate.id ? <BatchUpdate header={header} headingId={headingId}/> : selected === servicesUpdate.id ? <ServicesUpdate header={header} headingId={headingId}/> : selected === polishUpdate.id ? <PolishUpdate header={header} headingId={headingId}/> : selected === browserUpdate.id ? <BrowserUpdate header={header} headingId={headingId}/> : selected === bugFixUpdate.id ? <BugFixUpdate header={header} headingId={headingId}/> : <BetaUpdate header={header} headingId={headingId}/>}
     <nav className="update-pagination" aria-label="Browse updates">
       {newer && <a className="update-page-link update-page-newer" href={`#${newer.id}`} aria-label={`Previous page: ${newer.version}`} title={newer.title}><span aria-hidden="true">←</span><span>{newer.version}</span></a>}
       {older && <a className="update-page-link update-page-older" href={`#${older.id}`} aria-label={`Next page: ${older.version}`} title={older.title}><span>{older.version}</span><span aria-hidden="true">→</span></a>}
@@ -118,6 +121,21 @@ function ConvertArchiveUpdate({ release, header, headingId }: { release: Convert
       <section><h3>What changed.</h3><ul>{release.changes.map(change => <li key={change}>{change}</li>)}</ul></section>
       <p>Reconstructed from the project’s Git history. These notes describe Convert at the time; today’s features may differ. <a href={`https://github.com/Clyvora/Convert/commit/${release.commit}`} target="_blank" rel="noopener noreferrer">View original changes on GitHub.</a></p>
     </div>
+  </article>
+}
+
+function ShortcutUpdate({ header, headingId }: UpdatePresentation) {
+  return <article className="beta-update" id={shortcutUpdate.id} aria-labelledby={headingId}>
+    {header}
+    <img className="beta-update-banner" src={shortcutBanner} srcSet={`${shortcutBannerSmall} 640w, ${shortcutBanner} 1280w`} sizes={bannerSizes} decoding="async" fetchPriority="high" alt="Mewvi taps a brass railway switch as a parcel train takes the short route to a warmly lit station at dusk." width="1280" height="720"/>
+    <ReleaseNotes id={shortcutUpdate.id}><div className="beta-update-copy">
+      <section><h3>Faster downloads</h3><ul>
+        <li>The link checker stays ready between requests, so it can start checking sooner.</li>
+        <li>Compatible downloads reuse details from the first check. If a stream link expires, mewvi checks the source again.</li>
+        <li>The queue checks for finished files more often so automatic saves can start sooner.</li>
+      </ul><p className="field-note">Speed still depends on the source, file size and whether you choose a format that needs conversion.</p></section>
+      <section><h3>Better release checks</h3><p>We updated the test setup and now check the full download journey, including playable files, queue recovery, and ZIP contents after cancelling and retrying.</p></section>
+    </div></ReleaseNotes>
   </article>
 }
 
