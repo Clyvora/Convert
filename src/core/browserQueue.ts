@@ -1,4 +1,5 @@
 import { downloadInBrowser } from './browserDownload'
+import { compatibility } from './remoteContracts'
 import type { BrowserPlan, Inspection, Item, Job, Output, Page } from './remoteContracts'
 
 interface Input { inspectionId: string; output: Output }
@@ -39,7 +40,9 @@ export class BrowserQueue {
     const reserved = [...this.entries.values()].reduce((n, e) => n + (e.object ? e.size || 0 : ['downloading', 'processing'].includes(e.job.state) ? e.plan.maxBytes : 0), 0)
     if (reserved + plan.maxBytes > 128 * 1024 ** 2) return null
     const id = `browser-${crypto.randomUUID()}`
-    const job: Job = { id, title: inspection.title, state: 'downloading', created: Date.now(), expires: Date.now() + 86400000, output: o, total: 1, completed: 0, failed: 0, bytes: 0, stage: 'Downloading directly in your browser' }
+    const resolvedFormat = plan.container && Object.hasOwn(compatibility, plan.container)
+      ? plan.container as keyof typeof compatibility : undefined
+    const job: Job = { id, title: inspection.title, state: 'downloading', created: Date.now(), expires: Date.now() + 86400000, output: o, resolvedFormat, total: 1, completed: 0, failed: 0, bytes: 0, stage: 'Downloading directly in your browser' }
     const entry: Entry = { job, input: value as Input, key, controller: new AbortController(), plan }
     this.entries.set(id, entry)
     this.changed()

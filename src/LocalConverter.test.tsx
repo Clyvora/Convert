@@ -100,7 +100,9 @@ it('applies settings to compatible waiting files without changing a completed re
   fireEvent.click(screen.getByRole('button', { name: 'Options for waiting.wav' }))
   fireEvent.click(screen.getByRole('button', { name: 'Apply to 1 compatible file' }))
   expect(screen.getByLabelText('Output format for third.wav')).toHaveValue('flac')
-  expect(screen.getByLabelText('Output format for done.wav')).toHaveValue('mp3')
+  const completed = screen.getByRole('heading', { name: 'done.mp3' }).closest('article')!
+  expect(within(completed).getByText(/^MP3 · /)).toBeVisible()
+  expect(within(completed).queryByRole('combobox')).not.toBeInTheDocument()
 })
 
 it('clears only completed files and releases their preview URLs', async () => {
@@ -146,10 +148,20 @@ it('can prepare a completed file for a different conversion without selecting it
   await user.click(await screen.findByRole('button', { name: 'Convert again' }))
   expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:local-result')
   expect(screen.getByLabelText('Output format for sample.wav')).toBeEnabled()
+  expect(screen.getByLabelText('Output format for sample.wav')).toHaveFocus()
   await user.selectOptions(screen.getByLabelText('Output format for sample.wav'), 'flac')
   await user.click(screen.getByRole('button', { name: 'Convert 1' }))
   await waitFor(() => expect(engine.convert).toHaveBeenCalledTimes(2))
   expect(engine.convert.mock.calls[1][2].outputFormat).toBe('flac')
+})
+
+it('adds dropped files to a batch that already contains files', async () => {
+  await addFiles()
+  const queue = screen.getByRole('region', { name: '1 file ready.' })
+  fireEvent.drop(queue, { dataTransfer: { types: ['Files'], files: [wavFile('second.wav')] } })
+  expect(await screen.findByRole('heading', { name: '2 files ready.' })).toBeVisible()
+  expect(screen.getByRole('heading', { name: 'sample.wav' })).toBeVisible()
+  expect(screen.getByRole('heading', { name: 'second.wav' })).toBeVisible()
 })
 
 it('disables ignored bitrate controls for lossless output and keeps the prior lossy choice', async () => {
@@ -175,7 +187,7 @@ it('shows unknown engine progress without inventing a percentage', async () => {
   })
   await addFiles()
   fireEvent.click(screen.getByRole('button', { name: 'Convert 1' }))
-  expect(await screen.findByRole('progressbar')).not.toHaveAttribute('value')
+  expect(await screen.findByRole('progressbar', { name: /^Conversion progress for/ })).not.toHaveAttribute('value')
   await act(async () => { finish(new Blob(['audio'])) })
   expect(screen.getByText('Complete', { exact: true })).toBeVisible()
 })
@@ -214,7 +226,7 @@ it('ignores late progress from cancelled work after a retry starts', async () =>
   await waitFor(() => expect(engine.convert).toHaveBeenCalledTimes(2))
   act(() => oldProgress(0.9, 'Old conversion progress'))
   expect(screen.queryByText('Old conversion progress')).not.toBeInTheDocument()
-  expect(screen.getByRole('progressbar')).not.toHaveAttribute('value')
+  expect(screen.getByRole('progressbar', { name: /^Conversion progress for/ })).not.toHaveAttribute('value')
   await act(async () => { finish(new Blob(['new result'])) })
   expect(screen.getByText('Complete', { exact: true })).toBeVisible()
 })

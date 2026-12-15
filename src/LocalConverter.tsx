@@ -5,7 +5,8 @@ import { ChoiceGroup } from './ChoiceGroup'
 import { memo, useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { detectFile, FileDetectionError } from './core/detection'
 import { formatBytes } from './core/format'
-import { assessMemoryRisk, formatDuration } from './core/metrics'
+import { assessMemoryRisk } from './core/metrics'
+import './LocalConverter.css'
 import { outputFilename, uniqueFilename } from './core/naming'
 import { applyCompatibleSettings, mergePreferences, preferenceSubset } from './core/preferences'
 import { readInterfacePreferences } from './core/interfacePreferences'
@@ -99,6 +100,7 @@ function LocalConverter({ active, onShow }: { active: boolean; onShow: () => voi
   const [previewId, setPreviewId] = useState<string | null>(null)
   const [appliedCount, setAppliedCount] = useState<number | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const focusFormatFor = useRef<string | null>(null)
   const itemsRef = useRef(items)
   const [initialPreferences] = useState(loadPreferences)
   const preferencesRef = useRef<SavedPreferences>(initialPreferences)
@@ -347,6 +349,7 @@ function LocalConverter({ active, onShow }: { active: boolean; onShow: () => voi
     if (busyRef.current || importing.current) return
     if (item.outputUrl) URL.revokeObjectURL(item.outputUrl)
     if (previewId === item.id) setPreviewId(null)
+    focusFormatFor.current = item.id
     patchItem(item.id, { status: 'ready', progress: 0, outputUrl: undefined, outputBlob: undefined, outputName: undefined, durationMs: undefined, error: undefined })
   }
 
@@ -373,80 +376,135 @@ function LocalConverter({ active, onShow }: { active: boolean; onShow: () => voi
       <button className="dismiss-button" type="button" onClick={() => setNotice(null)} aria-label="Dismiss message"><Icon name="close"/></button>
     </div>}
 
-    {items.length === 0 ? <section className="local-empty" aria-labelledby="local-title">
-      <Mascot pose="local"/>
-      <h2 id="local-title">Keep it local.</h2>
-      <p>Audio and video conversion, right on your device.</p>
-      <div
-        className={`drop-zone ${dropActive ? 'drop-active' : ''}`}
-        onDragEnter={(event) => { event.preventDefault(); setDropActive(true) }}
-        onDragOver={(event) => event.preventDefault()}
-        onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDropActive(false) }}
-        onDrop={(event) => { event.preventDefault(); setDropActive(false); void addFiles(Array.from(event.dataTransfer.files)) }}
-      >
-
-        <button className="primary-button" type="button" disabled={adding} onClick={() => inputRef.current?.click()}>Choose files</button>
-        <p className="field-note">or drop audio and video here</p>
-        <input ref={inputRef} type="file" accept={ACCEPT} multiple hidden onChange={(event) => { void addFiles(Array.from(event.target.files ?? [])); event.currentTarget.value = '' }} />
-      </div>
-      <p className="field-note">Audio &amp; video files under 2 GB each</p>
-      <div className="local-explainer"><h3><Icon name="convert"/> A format that fits</h3><p>Convert your audio and video into a format your player or editor supports. Choose output settings after selecting your files.</p><h3><Icon name="about"/> Source quality matters</h3><p>Conversion can change quality. Bigger files and higher bitrates cannot restore detail missing from the original.</p><h3><Icon name="settings"/> On-device processing</h3><p>Your files stay in this browser. The conversion engine loads when needed, and processing speed depends on your device.</p></div>
-    </section> : <section className="workspace" aria-labelledby="queue-title">
-      <div className="workspace-heading">
-        <Mascot className="local-queue-companion" pose={busy ? 'working' : items.some(item => item.status === 'failed') ? 'confused' : completedCount === items.length ? 'ready' : 'sitting'}/>
+    <div className="local-studio">
+      <header className="local-studio-header">
         <div>
-
-          <h2 id="queue-title"><MorphText>{queueTitle}</MorphText></h2>
+          <h2>Convert audio &amp; video</h2>
+          <p>Change formats or extract audio from video.</p>
         </div>
-        <button className="secondary-button" type="button" disabled={busy || adding} onClick={() => inputRef.current?.click()}>Add files</button>
-        <button className="text-button" type="button" disabled={busy || adding} onClick={reset}>Clear files</button>
-        {completedCount > 0 && <button className="text-button" type="button" disabled={adding} onClick={clearCompleted}>Clear completed</button>}
+        <Mascot pose="local"/>
+      </header>
+      <div className="local-studio-layout">
+        <div
+          className={`local-file-drop-target${dropActive ? ' is-dragging-files' : ''}`}
+          onDragOver={(event) => {
+            if (!event.dataTransfer.types.includes('Files')) return
+            event.preventDefault()
+            event.dataTransfer.dropEffect = busy || adding ? 'none' : 'copy'
+            if (!busy && !adding) setDropActive(true)
+          }}
+          onDragLeave={(event) => {
+            const destination = event.relatedTarget
+            if (!(destination instanceof Node) || !event.currentTarget.contains(destination)) setDropActive(false)
+          }}
+          onDrop={(event) => {
+            if (!event.dataTransfer.types.includes('Files') && !event.dataTransfer.files.length) return
+            event.preventDefault()
+            setDropActive(false)
+            void addFiles(Array.from(event.dataTransfer.files))
+          }}
+        >
         <input ref={inputRef} type="file" accept={ACCEPT} multiple hidden onChange={(event) => { void addFiles(Array.from(event.target.files ?? [])); event.currentTarget.value = '' }} />
+    {items.length === 0 ? <section className="local-file-workspace local-file-panel" aria-labelledby="local-title">
+      <div className="local-file-toolbar"><h2 id="local-title">Files</h2></div>
+      <div className="drop-zone">
+
+        <span className="local-drop-icon" aria-hidden="true"><Icon name="audio"/></span>
+        <h3>Drop audio or video here</h3>
+        <p>Files under 2 GB each</p>
+        <button className="primary-button" type="button" disabled={adding} onClick={() => inputRef.current?.click()}>Choose files</button>
+      </div>
+    </section> : <section className="local-file-workspace local-file-panel" aria-labelledby="queue-title">
+      <div className="local-file-toolbar">
+        <h2 id="queue-title" aria-live="polite"><MorphText>{queueTitle}</MorphText></h2>
+        <div className="local-toolbar-actions">
+          {completedCount < items.length && <button className="text-button" type="button" disabled={busy || adding} onClick={reset}>Clear files</button>}
+          {completedCount > 0 && <button className="text-button" type="button" disabled={adding} onClick={clearCompleted}>Clear completed</button>}
+          <button className="secondary-button" type="button" disabled={busy || adding} onClick={() => inputRef.current?.click()}>Add files</button>
+        </div>
       </div>
 
       <div className="queue" aria-label="Conversion files">
-        {items.map((item) => <article className={`queue-item status-${item.status}`} key={item.id}>
+        {items.map((item) => <article className={`local-file-row status-${item.status}`} key={item.id}>
           <div className="file-icon" aria-hidden="true"><Icon name={item.detected.kind === 'video' ? 'video' : 'audio'}/></div>
           <div className="file-details">
-            <h2>{item.file.name}</h2>
-            <p>{formatBytes(item.file.size)} · {item.detected.format.toUpperCase()}{item.sourceDurationSeconds ? ` · ${Math.round(item.sourceDurationSeconds)}s` : ''}</p>
+            <h3 title={item.outputName || item.file.name}>{item.outputName || item.file.name}</h3>
+            {item.status === 'completed' ? (
+              <p className="local-result-source" title={item.file.name}>From <span>{item.file.name}</span>{item.sourceDurationSeconds ? ` · ${item.detected.format.toUpperCase()} · ${Math.round(item.sourceDurationSeconds)}s` : ''}</p>
+            ) : (
+              <p>{item.detected.format.toUpperCase()}{item.sourceDurationSeconds ? ` · ${Math.round(item.sourceDurationSeconds)}s` : ''} · {formatBytes(item.file.size)}</p>
+            )}
             {item.warning && <p className="warning">{item.warning}</p>}
             {item.error && <p className="error-text" role="alert">{item.error}</p>}
             {item.status === 'failed' && <ErrorDetails area="local" code="LOCAL_CONVERSION_FAILED" state={item.status} options={item.options}/>}
           </div>
-          <label className="format-select">
+          {item.status !== 'completed' && <div className="local-file-actions local-file-options"><label className="format-select">
             <span className="sr-only">Output format for {item.file.name}</span>
-            <select value={item.options.outputFormat} disabled={busy || item.status === 'completed'} onChange={(event) => updateOptions(item, { outputFormat: event.target.value as ConversionOptions['outputFormat'] })}>
+            <select ref={element => {
+              if (!element || focusFormatFor.current !== item.id) return
+              focusFormatFor.current = null
+              element.focus()
+            }} value={item.options.outputFormat} disabled={busy} onChange={(event) => updateOptions(item, { outputFormat: event.target.value as ConversionOptions['outputFormat'] })}>
               {getOutputFormats(item.detected.format).map((format) => <option key={format} value={format}>{format.toUpperCase()}</option>)}
             </select>
           </label>
-          <button className="icon-button" type="button" disabled={busy || item.status === 'completed'} onClick={() => setSelectedId(item.id)} aria-label={`Options for ${item.file.name}`}>Options</button>
-          <div className="item-status" aria-live="polite">
-            <span className={`local-state state-badge state-${item.status}`}><MorphText>{statusLabel(item)}</MorphText></span>
+          <button className="icon-button" type="button" disabled={busy} onClick={() => setSelectedId(item.id)} aria-label={`Options for ${item.file.name}`}>Options</button></div>}
+          <div className="local-file-status" aria-live="polite">
+            {item.status === 'completed' ? (
+              <span className="local-result-complete"><Icon name="check"/> Complete</span>
+            ) : (
+              <span className={`local-state state-badge state-${item.status}`}><MorphText>{statusLabel(item)}</MorphText></span>
+            )}
             {(item.status === 'converting' || item.status === 'loading-engine') && <progress value={item.progress ?? undefined} max={1} aria-label={`Conversion progress for ${item.file.name}`} />}
-            {item.status === 'completed' && item.outputUrl && item.outputName && <>
-              <small>{formatBytes(item.outputBlob?.size ?? 0)} · {formatDuration(item.durationMs)}</small>
-              <button className="download-button" type="button" onClick={() => triggerDownload(item.outputUrl!, item.outputName!)}>Download</button>
-              {canPreview(item.outputBlob) ? <button className="text-button" type="button" aria-expanded={previewId === item.id} onClick={() => setPreviewId(current => current === item.id ? null : item.id)}>{previewId === item.id ? 'Close preview' : 'Preview'}</button> : <small>This browser cannot preview this format.</small>}
-              <button className="text-button" type="button" disabled={busy || adding} onClick={() => convertAgain(item)}>Convert again</button>
-            </>}
+            {item.status === 'completed' && item.outputBlob && <small className="local-output-format">{item.options.outputFormat.toUpperCase()} · {formatBytes(item.outputBlob.size)}</small>}
           </div>
+          {item.status === 'completed' && item.outputUrl && item.outputName && <div className="local-file-actions local-result-actions">
+            {canPreview(item.outputBlob) && <button className="text-button" type="button" aria-expanded={previewId === item.id} onClick={() => setPreviewId(current => current === item.id ? null : item.id)}>{previewId === item.id ? 'Close preview' : 'Preview'}</button>}
+            <button className="text-button" type="button" disabled={busy || adding} onClick={() => convertAgain(item)}>Convert again</button>
+          </div>}
+          {item.status === 'completed' && item.outputUrl && item.outputName &&
+            <button className="download-button local-result-download" type="button" onClick={() => triggerDownload(item.outputUrl!, item.outputName!)}>
+              <Icon name="download"/> Download
+            </button>}
           <button className="remove-button dismiss-button" type="button" disabled={item.id === activeIdRef.current} onClick={() => remove(item)} aria-label={`Remove ${item.file.name}`}><Icon name="close"/></button>
           {previewId === item.id && item.outputUrl && item.outputBlob && <LocalPreview url={item.outputUrl} mime={item.outputBlob.type} name={item.outputName || item.file.name}/>}
         </article>)}
       </div>
 
-      <div className="queue-actions">
-        <p aria-live="polite"><MorphText>{`${completedCount} complete · ${activeCount} available to convert`}</MorphText></p>
+      {(busy || activeCount > 0) && <div className="queue-actions local-convert-actions">
         <div>
           {busy ? <button className="danger-button" type="button" disabled={cancelling} onClick={cancel}>{cancelling ? 'Stopping…' : 'Cancel conversion'}</button>
             : <button className="primary-button" type="button" disabled={activeCount === 0 || adding} onClick={() => void convertAll()}><MorphText>{activeCount ? `Convert ${activeCount}` : 'Convert'}</MorphText></button>}
         </div>
-      </div>
-      <p className="field-note">Your files stay on this device. Save converted files before closing or refreshing this tab.</p>
+      </div>}
       {retainedOutputBytes>=LARGE_LOCAL_FILE_BYTES&&<p className="field-note" role="status">Converted files are holding {formatBytes(retainedOutputBytes)} in this tab. Download and clear completed files to free memory before another large conversion.</p>}
     </section>}
+        </div>
 
+        <aside className="local-studio-sidebar" aria-label="Conversion information">
+          {items.length ? <section className="local-studio-card">
+            <h2>This batch</h2>
+            <dl className="local-batch-summary" aria-live="polite">
+              <div><dt>Files added</dt><dd>{items.length}</dd></div>
+              <div><dt>Ready to save</dt><dd>{completedCount}</dd></div>
+              {activeCount > 0 && <div><dt>Available to convert</dt><dd>{activeCount}</dd></div>}
+            </dl>
+            <progress max={items.length} value={completedCount} aria-label="Files converted"/>
+          </section> : <section className="local-studio-card">
+            <h2>Common formats</h2>
+            <dl className="local-format-guide">
+              <div><dt><Icon name="audio"/> Audio</dt><dd>MP3, WAV, FLAC</dd></div>
+              <div><dt><Icon name="video"/> Video</dt><dd>MP4, WebM, MKV</dd></div>
+            </dl>
+            <p>Available output formats depend on the file you add.</p>
+          </section>}
+          <section className="local-studio-card local-studio-privacy">
+            <h2><Icon name="privacy"/> On your device</h2>
+            <p>{items.length ? 'Save converted files before closing or refreshing this tab.' : 'Your browser converts your files here. Nothing is uploaded.'}</p>
+          </section>
+        </aside>
+      </div>
+    </div>
 
     {selected && <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedId(null) }}>
       <div ref={optionsRef} className="options-dialog" role="dialog" aria-modal="true" aria-labelledby="options-title">

@@ -31,14 +31,16 @@ export async function downloadInBrowser(plan: BrowserPlan, cancellation: AbortSi
     const idle = new AbortController()
     const requestSignal = AbortSignal.any([signal, idle.signal])
     let timer: ReturnType<typeof setTimeout>, reader: ReadableStreamDefaultReader<Uint8Array> | undefined
-    const resetIdle = () => {
+    const resetIdle = (milliseconds: number) => {
       clearTimeout(timer)
-      timer = setTimeout(() => idle.abort(new DOMException('The source stopped sending data.', 'TimeoutError')), 15_000)
+      timer = setTimeout(() => idle.abort(new DOMException('The source stopped sending data.', 'TimeoutError')), milliseconds)
     }
-    resetIdle()
+    // Let the server path take over promptly when the source never starts.
+    resetIdle(5_000)
     try {
       const response = await fetch(browserMediaURL(url), { signal: requestSignal, credentials: 'omit', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer' })
       if (!response.ok || !response.body) throw new Error('The source did not permit browser downloading.')
+      resetIdle(15_000)
       reader = response.body.getReader()
       const chunks: Uint8Array[] = []
       let size = 0
@@ -46,7 +48,7 @@ export async function downloadInBrowser(plan: BrowserPlan, cancellation: AbortSi
         const { done, value } = await reader.read()
         requestSignal.throwIfAborted()
         if (done) break
-        if (value.byteLength) resetIdle()
+        if (value.byteLength) resetIdle(15_000)
         size += value.byteLength
         if (count) received += value.byteLength
         if (size > limit || received > plan.maxBytes) throw new Error('Browser download size limit reached.')

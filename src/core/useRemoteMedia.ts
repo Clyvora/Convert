@@ -246,7 +246,7 @@ export function useRemoteMedia() {
             batch.signal.throwIfAborted()
             if (result.kind !== 'media') throw new Error('Open this collection separately to choose its items.')
             setChecking(false); controller.current = null
-            await batchRequest(() => enqueue({ inspectionId: result.id, output: outputFor(preferences, result) }, false), batch.signal, waitForService)
+            await batchRequest(() => enqueue({ inspectionId: result.id, output: outputFor(preferences, result), ...(preferences.mode === 'auto' ? { allowSilentVideo: true } : {}) }, false), batch.signal, waitForService)
             queued++; update(link, 'queued')
           } catch (failure) {
             if (batch.signal.aborted) { update(link, 'cancelled'); break }
@@ -284,7 +284,7 @@ export function useRemoteMedia() {
       setPanel('collection'); setStatus('Choose the items you want to download.'); return
     }
     setStatus('Adding your download to the queue…')
-    try { await enqueue({ inspectionId: result.id, output: outputFor(preferences, result) }) }
+    try { await enqueue({ inspectionId: result.id, output: outputFor(preferences, result), ...(preferences.mode === 'auto' ? { allowSilentVideo: true } : {}) }) }
     catch (e) { setNeedsChoice(true); throw e }
   })
   const openPlaylist = () => {

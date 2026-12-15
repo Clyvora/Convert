@@ -35,7 +35,7 @@ const updateIds = releases.map(release => release.id)
 const releaseDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
 const bannerSizes = '(max-width: 600px) calc(100vw - 24px), (max-width: 1002px) calc(100vw - 152px), 850px'
 const releaseIntroductions: Record<string, string> = {
-  [shortcutUpdate.id]: 'Less waiting between checking a link and saving your file.',
+  [shortcutUpdate.id]: 'Quicker downloads and a clearer workspace for your local files.',
   [recoveryUpdate.id]: 'Tools that remember your place, five more services and a faster local converter.',
   [batchUpdate.id]: 'Batch controls for downloads, shared conversion settings and previews for your finished files.',
   [servicesUpdate.id]: 'Eight new services, a more reliable download queue and a smoother local converter.',
@@ -130,10 +130,11 @@ function ShortcutUpdate({ header, headingId }: UpdatePresentation) {
     <img className="beta-update-banner" src={shortcutBanner} srcSet={`${shortcutBannerSmall} 640w, ${shortcutBanner} 1280w`} sizes={bannerSizes} decoding="async" fetchPriority="high" alt="Mewvi taps a brass railway switch as a parcel train takes the short route to a warmly lit station at dusk." width="1280" height="720"/>
     <ReleaseNotes id={shortcutUpdate.id}><div className="beta-update-copy">
       <section><h3>Faster downloads</h3><ul>
-        <li>The link checker stays ready between requests, so it can start checking sooner.</li>
+        <li>The link checker stays ready between requests and skips optional thumbnails for single files.</li>
         <li>Compatible downloads reuse details from the first check. If a stream link expires, mewvi checks the source again.</li>
-        <li>The queue checks for finished files more often so automatic saves can start sooner.</li>
+        <li>Queued jobs can start as soon as a slot opens. The queue checks for finished files more often and shows the detected output format when available.</li>
       </ul><p className="field-note">Speed still depends on the source, file size and whether you choose a format that needs conversion.</p></section>
+      <section><h3>A clearer Convert workspace</h3><p>Drop files into the workspace even when a batch is already open. The sidebar shows what’s ready to save, and each finished file puts its output name, format and Download button together.</p></section>
       <section><h3>Better release checks</h3><p>We updated the test setup and now check the full download journey, including playable files, queue recovery, and ZIP contents after cancelling and retrying.</p></section>
     </div></ReleaseNotes>
   </article>

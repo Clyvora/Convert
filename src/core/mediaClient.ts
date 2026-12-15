@@ -76,7 +76,7 @@ const browserQueue = new BrowserQueue({
 })
 export const remoteMedia = {
   capabilities: () => remote<Capabilities>('/capabilities'),
-  inspect: async (url: string, signal?: AbortSignal) => { const inspection = checkedInspection(await remote<Inspection>('/inspections', { url }, undefined, signal)); browserQueue.remember(inspection); return inspection },
+  inspect: async (url: string, signal?: AbortSignal) => { const inspection = checkedInspection(await remote<Inspection>('/inspections', { url, skipMediaThumbnail: true }, undefined, signal)); browserQueue.remember(inspection); return inspection },
   discover: (input: { url: string; limit: number; after?: string; before?: string }) => remote<Discovery>('/discoveries', input),
   discoverTool: async (input: ToolInput, signal?: AbortSignal) => {
     try{return await remote<Discovery>('/tools/discoveries', input, undefined, signal)}
