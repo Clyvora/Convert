@@ -1054,7 +1054,7 @@ https://playwright.dev
 typescript 6.0.3 — Apache-2.0
 https://www.typescriptlang.org/
 
-vite 8.2.4 — MIT
+vite 8.4.5 — MIT
 https://vite.dev
 
 vitest 4.1.12 — MIT
